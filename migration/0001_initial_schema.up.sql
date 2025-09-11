@@ -1,0 +1,16 @@
+CREATE TABLE IF NOT EXISTS loans (
+    id VARCHAR(36) PRIMARY KEY,
+    principal NUMERIC(15, 2) NOT NULL,
+    annual_interest_rate NUMERIC(5, 4) NOT NULL,
+    weeks INT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS billing_schedules (
+    loan_id VARCHAR(36) PRIMARY KEY,
+    total_amount NUMERIC(15, 2) NOT NULL,
+    weekly_payment NUMERIC(15, 2) NOT NULL,
+    installments JSONB NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);

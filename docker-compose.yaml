@@ -1,0 +1,84 @@
+version: '3.8'
+
+# 'services' adalah daftar semua container independen yang ingin kita jalankan.
+services:
+  # 1. Layanan Database: PostgreSQL
+  # postgres:
+  #   # Menggunakan image resmi Postgres versi 15 dengan basis Alpine Linux (lebih kecil).
+  #   image: postgres:15-alpine
+  #   # Memberi nama container yang jelas agar mudah diidentifikasi.
+  #   container_name: billing_db
+  #   # Variabel lingkungan untuk mengkonfigurasi Postgres saat pertama kali dijalankan.
+  #   # Nilai-nilai ini HARUS SAMA dengan yang ada di file .env Anda.
+  #   environment:
+  #     POSTGRES_USER: fortress_user
+  #     POSTGRES_PASSWORD: fortress_password
+  #     POSTGRES_DB: fortress_db
+  #   # 'ports' memetakan port dari dalam container ke mesin lokal Anda (host).
+  #   # Ini memungkinkan aplikasi Go Anda yang berjalan di host untuk terhubung ke database.
+  #   # Format: "HOST_PORT:CONTAINER_PORT"
+  #   ports:
+  #     - "5432:5432"
+  #   # 'volumes' digunakan untuk menyimpan data secara persisten.
+  #   # Ini memastikan data database Anda tidak hilang saat container dihentikan atau dihapus.
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #   # 'networks' menghubungkan layanan ini ke network kustom yang kita definisikan di bawah.
+  #   networks:
+  #     - billing_network
+  #   # 'healthcheck' adalah best practice. Docker akan memeriksa apakah database
+  #   # benar-benar siap menerima koneksi, bukan hanya sekadar "berjalan".
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U fortress_user -d fortress_db"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+
+  # 2. Layanan Dependensi Kafka: ZooKeeper
+  zookeeper:
+    # Menggunakan image resmi dari Confluent, penyedia Kafka terkemuka.
+    image: confluentinc/cp-zookeeper:7.3.2
+    container_name: billing_zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - billing_network
+
+  # 3. Layanan Message Broker: Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.3.2
+    container_name: billing_kafka
+    # 'depends_on' memastikan bahwa Zookeeper akan dimulai dan berjalan SEBELUM Kafka.
+    depends_on:
+      - zookeeper
+    ports:
+      # Port 9092 adalah port standar Kafka yang akan digunakan oleh aplikasi Go kita.
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      # Kafka akan menemukan Zookeeper menggunakan nama service-nya di network kustom.
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # Ini adalah konfigurasi paling penting (dan rumit).
+      # - PLAINTEXT://kafka:29092 -> untuk komunikasi internal antar container di Docker.
+      # - PLAINTEXT_HOST://localhost:9092 -> untuk komunikasi dari luar Docker (aplikasi Go kita).
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # Karena kita hanya punya 1 broker, replication factor harus 1.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - billing_network
+
+# 'volumes' mendefinisikan "hard disk virtual" yang persisten untuk layanan kita.
+volumes:
+  postgres_data:
+    # Driver default adalah 'local', yang berarti data akan disimpan di mesin host Anda.
+    driver: local
+
+# 'networks' mendefinisikan jaringan virtual pribadi untuk semua layanan kita.
+# Ini memungkinkan container untuk saling menemukan dan berkomunikasi menggunakan nama service-nya
+# (misalnya, 'kafka' bisa ping 'zookeeper').
+networks:
+  billing_network:
+    driver: bridge
